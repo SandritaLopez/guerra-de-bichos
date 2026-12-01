@@ -1,0 +1,13 @@
+# Dependencias y build
+node_modules/
+dist/
+guerra-de-bichos.zip
+*.zip
+
+# Documentos privados y las imágenes originales (PNG de ~2 MB; el juego usa las WebP)
+docs/
+imagenes-originales/
+
+# Configuración local (variables de entorno y permisos de Claude Code)
+.env*
+.claude/

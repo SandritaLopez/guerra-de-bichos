@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="es" class="portada-abierta">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Guerra de Bichos</title>
+    <meta name="description" content="Guerra de Bichos: una abejita vuela por Era, una ciudad tomada por insectos gigantes. Con Shift cambia de tamaño." />
+    <meta name="application-name" content="Guerra de Bichos" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- (la imagen de la portada, que también es la pantalla de carga, se pide primero) -->
+    <link rel="preload" href="/imagenes/portada.webp" as="image" type="image/webp" />
+    <link rel="preload" href="/fuentes/LilitaOne-Regular.ttf" as="font" type="font/ttf" crossorigin />
+    <style>
+      /* Lilita One (Juan Montoreano, SIL Open Font License 1.1): el título. Está
+         en el proyecto (public/fuentes/, con su licencia): no se carga de internet */
+      @font-face {
+        font-family: 'Lilita One';
+        src: url('/fuentes/LilitaOne-Regular.ttf') format('truetype');
+        font-weight: 400; font-style: normal; font-display: block;
+      }
+      :root {
+        --cielo: #bcd9ea; /* el color del cielo de la ciudad: borde y acentos */
+        --sol: #ffd76a; /* lo que está prendido */
+        --oro: #ffb627; /* el dorado del polen (#polen-cargas): el título y los botones */
+        --oro-oscuro: #2b1600; /* el borde del título y el texto de un botón dorado lleno */
+        --panel: rgb(16 24 32 / 0.92);
+        --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+      }
+      body {
+        margin: 0; overflow: hidden; background: #adc4d3; /* el cielo de Era (main.js) */
+        font: 15px/1.6 system-ui, sans-serif; color: #dfe8ef;
+        -webkit-tap-highlight-color: transparent;
+      }
+      canvas { display: block; touch-action: none; }
+      [hidden] { display: none !important; }
+      button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+
+      /* En pantalla no hay texto: solo la ciudad y la barra de energía. El menú
+         aparece con Esc o ☰. */
+
+      /* Tablero, abajo a la izquierda: hojas, polen y energía, apilados (cada
+         panel ocupa lo que necesita, así ninguno pisa al de arriba) */
+      #tablero {
+        position: fixed; left: calc(16px + env(safe-area-inset-left)); bottom: calc(16px + env(safe-area-inset-bottom));
+        width: min(220px, calc(100vw - 32px)); display: flex; flex-direction: column; gap: 10px;
+        pointer-events: none; user-select: none;
+      }
+      /* Barra de energía, abajo de todo, con el estilo del menú de Esc */
+      #energia {
+        width: 100%; padding: 8px 12px 10px; box-sizing: border-box;
+        background: var(--panel); border: 1px solid var(--cielo); pointer-events: none; user-select: none;
+      }
+      #energia .marca {
+        margin: 0 0 6px; font: 400 11px var(--mono); letter-spacing: 0.32em; color: var(--cielo);
+      }
+      #energia-fondo { height: 8px; background: rgb(255 255 255 / 0.08); border: 1px solid #4c5d6c; }
+      #energia-nivel { height: 100%; width: 100%; background: var(--cielo); transition: background-color 0.3s; }
+      #energia.gastando #energia-nivel { background: var(--sol); } /* chiquita: se gasta */
+      #energia.baja #energia-nivel { background: #e0705a; } /* gigante, menos que lo mínimo para achicarse */
+      /* Chiquita, sin energía y sin lugar para crecer: la barra vacía y el borde
+         parpadean en rojo, hasta que crece sola */
+      #energia.trabada #energia-fondo { animation: parpadear 0.8s infinite; }
+      #energia.trabada .marca { color: #e0705a; }
+      @keyframes parpadear {
+        0%, 49% { background: #e0705a; border-color: #e0705a; }
+        50%, 100% { background: rgb(255 255 255 / 0.08); border-color: #4c5d6c; }
+      }
+      #energia.sin-energia { animation: temblar 0.3s; } /* Shift sin energía suficiente */
+      @keyframes temblar { 25% { translate: -4px 0; } 75% { translate: 4px 0; } }
+      .menu-abierto #energia { display: none; }
+
+      /* Tamaño de la abeja (main.js): una abeja grande y una chiquita; la del
+         tamaño actual se ilumina y la otra queda apagada. Antes de la
+         Primaverina (capítulo 1), la chiquita está bloqueada (con un candado). */
+      #tamano {
+        width: 100%; padding: 8px 12px; box-sizing: border-box; display: flex; align-items: center; gap: 10px;
+        background: var(--panel); border: 1px solid var(--cielo);
+      }
+      #tamano .marca { margin: 0 auto 0 0; font: 400 11px var(--mono); letter-spacing: 0.32em; color: var(--cielo); }
+      #tamano .abeja { position: relative; display: flex; align-items: flex-end; justify-content: center; width: 36px; height: 30px; }
+      #tamano svg { display: block; color: #4c5d6c; transition: color 0.25s, filter 0.25s, opacity 0.25s; opacity: 0.55; }
+      #tamano .grande svg { width: 34px; height: 30px; }
+      #tamano .chica svg { width: 18px; height: 16px; }
+      #tamano .actual svg { color: var(--sol); opacity: 1; filter: drop-shadow(0 0 5px rgb(255 215 106 / 0.75)); }
+      #tamano .abeja .candado { display: none; position: absolute; right: 0; bottom: 0; width: 12px; height: 12px; color: #9fb0bf; }
+      #tamano .bloqueada svg { opacity: 0.3; }
+      #tamano .bloqueada .candado { display: block; opacity: 1; filter: none; }
+      .menu-abierto #tamano, .planilla-abierta #tamano, .en-mapa #tamano { display: none; }
+
+      /* Portada (main.js): también es la pantalla de carga. La imagen de fondo
+         (public/imagenes/portada.webp), el título arriba, sobre el cielo, y abajo
+         «Cargando…» o, en el capítulo 1, el botón «Empezar» (antes de las viñetas
+         del inicio). En los capítulos 2 a 4, al terminar de cargar se desvanece. */
+      #portada {
+        position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+        padding: max(6vh, 24px) 16px max(7vh, 28px); box-sizing: border-box; text-align: center; user-select: none;
+        background:
+          linear-gradient(rgb(4 8 20 / 0.55), transparent 32%, transparent 68%, rgb(4 8 20 / 0.7)),
+          #0d1830 url('/imagenes/portada.webp') center / cover no-repeat;
+      }
+      #portada.yendose { opacity: 0; transition: opacity 0.6s; pointer-events: none; }
+      /* El título: Lilita One, dorado, con un borde oscuro (y una sombra) para
+         que se lea sobre la imagen, y las letras más juntas */
+      #portada h1 {
+        margin: 0; font: 400 clamp(44px, 9vw, 108px)/1 'Lilita One', system-ui, sans-serif; letter-spacing: 0.04em;
+        color: var(--oro); -webkit-text-stroke: 0.06em var(--oro-oscuro); paint-order: stroke fill;
+        text-shadow: 0 0.05em 0 var(--oro-oscuro), 0 0.1em 0.3em rgb(0 0 0 / 0.75);
+      }
+      #portada .abajo { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+      #portada p { margin: 0; max-width: 520px; color: #eef3f7; text-shadow: 0 1px 6px rgb(0 0 0 / 0.9); }
+      #portada button { padding: 12px 42px; font-size: 18px; letter-spacing: 0.12em; text-transform: uppercase; }
+      #portada kbd { font: 12px var(--mono); }
+      #portada-cargando { font: 14px var(--mono); letter-spacing: 0.3em; color: var(--cielo); animation: latir 1.2s infinite; }
+      /* Mientras carga, sin botón; lista, sin «Cargando…» */
+      #portada:not(.lista) button { display: none; }
+      #portada.lista #portada-cargando { display: none; }
+      .portada-abierta #tablero, .portada-abierta #colmena, .portada-abierta #abrir-menu { display: none; }
+
+      /* Mensajes de la Colmena (colmena.js): arriba a la derecha. El cartel, dorado
+         (el mismo del título) con texto negro, entra deslizándose y se va solo; la
+         orden actual (el objetivo) queda resumida en chico, debajo, oscura con
+         borde dorado. Los dos con bordes redondeados. */
+      #colmena {
+        position: fixed; top: calc(16px + env(safe-area-inset-top)); right: calc(16px + env(safe-area-inset-right));
+        width: min(340px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+        pointer-events: none; user-select: none;
+      }
+      #colmena-aviso {
+        box-sizing: border-box; width: 100%; display: flex; gap: 12px; align-items: flex-start; padding: 12px 14px;
+        color: #000; background: var(--oro); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+        transform: translateX(calc(100% + 24px)); opacity: 0;
+        transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.45s;
+      }
+      #colmena-aviso.visible { transform: none; opacity: 1; }
+      #colmena-aviso svg { flex: none; width: 30px; height: 30px; margin-top: 2px; color: #000; }
+      #colmena .remitente { margin: 0; font: 800 13px var(--mono); letter-spacing: 0.12em; color: #000; }
+      #colmena .texto { margin: 2px 0 0; font-size: 15px; line-height: 1.4; color: #000; }
+      #colmena-orden {
+        margin: 0; max-width: 100%; padding: 4px 12px; font-size: 13px; color: #fff;
+        background: rgb(16 24 32 / 0.82); border: 1px solid var(--oro); border-radius: 8px;
+      }
+      .menu-abierto #colmena { display: none; }
+
+      /* Logro (planilla.js): un cuadrito arriba, al centro, que baja y se va */
+      #logro {
+        position: fixed; top: calc(16px + env(safe-area-inset-top)); left: 50%; z-index: 7; translate: -50% 0;
+        box-sizing: border-box; width: min(340px, calc(100vw - 32px)); display: flex; gap: 14px; align-items: center;
+        padding: 12px 16px; background: var(--panel); border: 1px solid var(--sol);
+        box-shadow: 0 8px 28px rgb(0 0 0 / 0.3), 0 0 22px rgb(255 215 106 / 0.25);
+        pointer-events: none; user-select: none; animation: bajar 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+        transition: opacity 0.4s;
+      }
+      #logro.yendose { opacity: 0; }
+      @keyframes bajar { from { opacity: 0; transform: translateY(-24px); } }
+      #logro-icono svg { display: block; width: 44px; height: 44px; }
+      #logro .titulo { margin: 0; font: 600 12px var(--mono); letter-spacing: 0.12em; color: var(--sol); }
+      #logro-nombre { margin: 2px 0 0; font-size: 16px; color: #eef3f7; }
+
+      /* Planilla de colección (planilla.js). El juego está en pausa mientras se ve */
+      #planilla {
+        position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center;
+        background: rgb(8 14 20 / 0.5); animation: aparecer 0.25s; user-select: none;
+      }
+      #planilla-cuadro {
+        box-sizing: border-box; width: min(440px, calc(100vw - 32px)); max-height: calc(100% - 32px); overflow: auto;
+        padding: 22px 26px 16px; background: var(--panel); border: 1px solid var(--cielo);
+        box-shadow: 0 12px 40px rgb(0 0 0 / 0.35);
+      }
+      #planilla .marca { margin: 0 0 6px; font: 400 13px var(--mono); letter-spacing: 0.32em; color: var(--cielo); }
+      #planilla ol, #planilla ul { margin: 0; padding: 0; list-style: none; }
+      #planilla h3 { margin: 14px 0 6px; font: 400 14px var(--mono); color: var(--cielo); }
+      #planilla .objeto {
+        display: grid; grid-template-columns: 36px 1fr auto; align-items: center; gap: 12px;
+        padding: 6px 8px; border: 1px solid #2e3b47; margin-bottom: 6px;
+      }
+      #planilla .icono svg { display: block; width: 36px; height: 36px; }
+      #planilla .tilde { font: 13px var(--mono); color: var(--sol); white-space: nowrap; }
+      #planilla .falta { color: #75828e; }
+      #planilla .falta .icono { filter: brightness(0) invert(0.42); opacity: 0.55; } /* silueta en gris */
+      #planilla .falta .nombre { font-family: var(--mono); letter-spacing: 0.15em; }
+      #planilla .falta .tilde { color: #75828e; }
+      #planilla .conseguido .nombre { color: #eef3f7; }
+      #planilla .por-descubrir { grid-template-columns: 1fr; color: #5d6a76; font-style: italic; border-style: dashed; }
+      /* El objeto nuevo: pasa de la silueta a su color, crece un poco y aparece el ✓ */
+      #planilla .revelado { animation: destello 1.4s; }
+      #planilla .revelado .icono { animation: revelar 0.7s cubic-bezier(0.3, 1.6, 0.5, 1); }
+      #planilla .revelado .nombre { animation: aparecer 0.5s; }
+      #planilla .revelado .tilde { animation: marcar 0.6s 0.25s backwards cubic-bezier(0.3, 1.8, 0.5, 1); }
+      @keyframes revelar {
+        from { filter: brightness(0) invert(0.42); opacity: 0.55; transform: scale(0.7) rotate(-15deg); }
+        60% { transform: scale(1.3) rotate(6deg); }
+      }
+      @keyframes marcar { from { opacity: 0; transform: scale(2.4); } }
+      @keyframes destello {
+        from { background: rgb(255 215 106 / 0.35); border-color: var(--sol); box-shadow: 0 0 22px rgb(255 215 106 / 0.45); }
+      }
+      /* Figuritas numeradas (los 8 Lirios Lazo del capítulo 2) */
+      #planilla h3 .cuenta { float: right; font-size: 12px; color: var(--sol); }
+      #planilla .figuritas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; }
+      #planilla .figurita {
+        position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
+        padding: 8px 4px 6px; border: 1px solid #2e3b47; font-size: 12px; text-align: center;
+      }
+      #planilla .figurita .icono svg { width: 34px; height: 34px; }
+      #planilla .figurita .numero { position: absolute; top: 2px; left: 5px; font: 11px var(--mono); color: #75828e; }
+      #planilla .figurita .tilde { position: absolute; top: 2px; right: 5px; font-size: 12px; }
+      #planilla .figurita.falta { color: #75828e; }
+      #planilla .figurita.falta .icono { filter: brightness(0) invert(0.42); opacity: 0.55; }
+      #planilla .figurita.falta .nombre { font-family: var(--mono); letter-spacing: 0.15em; }
+      #planilla .figurita.conseguido .nombre { color: #eef3f7; }
+      #planilla .figurita.conseguido .numero { color: var(--sol); }
+      /* (cada figurita conseguida, con el color de su lirio) */
+      #planilla .figurita.conseguido { border-color: var(--lirio, #2e3b47); background: color-mix(in srgb, var(--lirio, transparent) 14%, transparent); }
+      @media (max-width: 380px) { #planilla .figuritas { grid-template-columns: repeat(2, 1fr); } }
+      #planilla .pie { margin: 12px 0 0; font-size: 13px; color: #9fb0bf; text-align: center; }
+      #planilla kbd { padding: 0 5px; border: 1px solid #4c5d6c; font: 12px var(--mono); color: #9fb0bf; }
+      .planilla-abierta #colmena, .planilla-abierta #energia, .planilla-abierta #abrir-menu { display: none; }
+
+      /* Capítulo 2: cargas de polen y usos del canto, arriba de la barra de energía.
+         El canto va en una segunda línea, a la derecha (en la misma línea quedaba
+         apretado contra las cargas) */
+      #polen, #hojas {
+        width: 100%; padding: 8px 12px; box-sizing: border-box;
+        background: var(--panel); border: 1px solid var(--cielo);
+        display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px;
+      }
+      #polen .marca, #hojas .marca { margin: 0; font: 400 11px var(--mono); letter-spacing: 0.32em; color: var(--cielo); }
+      #polen-canto, #hojas-tiempo { flex-basis: 100%; text-align: right; font: 11px var(--mono); white-space: nowrap; }
+      #polen-canto:empty, #hojas-tiempo:empty { display: none; } /* (sin texto, sin segunda línea) */
+      #polen-cargas { display: flex; gap: 5px; }
+      #polen-cargas i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #ffb627; }
+      #polen-cargas i.llena { background: #ffb627; box-shadow: 0 0 6px rgb(255 182 39 / 0.7); }
+      #polen-canto { color: #9fb0bf; }
+      #polen.sin-cargas { animation: temblar 0.3s; }
+      .menu-abierto #polen, .planilla-abierta #polen, .en-mapa #polen { display: none; }
+
+      /* Capítulo 3: hojas de la Planta acorazada, arriba del polen. El tiempo
+         invisible va en una segunda línea (en la misma se salía del panel) */
+      #hojas-cuenta { display: flex; gap: 5px; }
+      #hojas-cuenta i { width: 9px; height: 13px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; border: 1px solid #6fd17d; }
+      #hojas-cuenta i.llena { background: #4fae5f; box-shadow: 0 0 6px rgb(111 209 125 / 0.7); }
+      #hojas-tiempo { color: #8be39a; }
+      #hojas.sin-cargas { animation: temblar 0.3s; }
+      .menu-abierto #hojas, .planilla-abierta #hojas, .en-mapa #hojas { display: none; }
+
+      /* Invisible por una hoja: los bordes de la pantalla se tiñen de verde */
+      #invisible {
+        position: fixed; inset: 0; pointer-events: none; opacity: 0;
+        box-shadow: inset 0 0 120px 40px rgb(70 200 100 / 0.7);
+      }
+      .menu-abierto #invisible, .planilla-abierta #invisible, .en-mapa #invisible { display: none; }
+
+      /* Viñetas (vinetas.js): por ahora, solo texto. «pantalla»: la computadora del
+         capítulo 3, el inicio y el final del juego; «historia»: sin uso por ahora */
+      #vinetas {
+        position: fixed; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center;
+        background: rgb(4 8 12 / 0.72); animation: aparecer 0.3s; user-select: none;
+      }
+      #vinetas-cuadro {
+        box-sizing: border-box; width: min(560px, calc(100vw - 32px)); padding: 22px 28px 16px;
+        /* (en pantallas bajas, el texto largo se desplaza adentro del recuadro, sin salirse) */
+        max-height: calc(100% - 32px); overflow-y: auto;
+        background: var(--panel); border: 1px solid var(--cielo); box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+      }
+      #vinetas .marca { margin: 0 0 14px; font: 400 13px var(--mono); letter-spacing: 0.28em; color: var(--cielo); }
+      #vinetas-texto { margin: 0; min-height: 5.5em; font-size: 19px; line-height: 1.55; color: #eef3f7; }
+      #vinetas-texto.entra { animation: aparecer 0.5s; }
+      #vinetas .pie { margin: 16px 0 0; font: 12px var(--mono); color: #8d9aa6; text-align: right; }
+      #vinetas.pantalla #vinetas-cuadro {
+        background: #06141c; border: 10px solid #23282c; border-radius: 6px;
+        box-shadow: 0 0 0 1px #3a4047, 0 0 60px rgb(159 232 255 / 0.18), 0 12px 40px rgb(0 0 0 / 0.5);
+      }
+      #vinetas.pantalla .marca, #vinetas.pantalla #vinetas-texto { font-family: var(--mono); color: #9fe8ff; }
+      #vinetas.pantalla #vinetas-texto { font-size: 17px; text-shadow: 0 0 8px rgb(159 232 255 / 0.35); }
+
+      /* La mariposa cerca: los bordes de la pantalla se tiñen de violeta */
+      #peligro {
+        position: fixed; inset: 0; pointer-events: none; opacity: 0;
+        box-shadow: inset 0 0 140px 50px rgb(150 50 190 / 0.75);
+      }
+      .menu-abierto #peligro, .planilla-abierta #peligro, .en-mapa #peligro { display: none; }
+
+      /* Q: mirando hacia atrás */
+      #atras {
+        position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); translate: -50% 0;
+        padding: 3px 12px; font: 12px var(--mono); letter-spacing: 0.2em; color: var(--sol);
+        background: rgb(16 24 32 / 0.7); border: 1px solid var(--sol); pointer-events: none;
+      }
+
+      .menu-abierto #atras, .planilla-abierta #atras { display: none; }
+
+      /* Fundido corto (capítulo 2: atrapada o una tubería sin los 8 lirios) */
+      #fundido.rapido { transition: opacity 0.35s; }
+
+      /* Final del capítulo (final.js): fundido a negro, mapa de Era y «Continuará» */
+      #fundido {
+        position: fixed; inset: 0; z-index: 4; background: #000; opacity: 0; pointer-events: none;
+        transition: opacity 1s;
+      }
+      #fundido.negro { opacity: 1; }
+      .en-mapa #colmena, .en-mapa #energia { display: none; }
+      /* Mapa de Era (final.js): las 4 imágenes de los capítulos en fila, unidas
+         por una línea de puntos. Los jugados, iluminados; los que faltan,
+         oscuros; el siguiente (el objetivo) con el borde amarillo que late. Una
+         abejita vuela por la línea hasta el capítulo siguiente. */
+      #mapa {
+        position: fixed; inset: 0; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: clamp(18px, 4vh, 40px); padding: 16px; box-sizing: border-box;
+        background: radial-gradient(ellipse at 50% 45%, #16263a, #05080d 75%); animation: aparecer 0.6s; user-select: none;
+      }
+      #mapa .marca { margin: 0; font: 400 clamp(13px, 2vw, 18px) var(--mono); letter-spacing: 0.32em; color: var(--cielo); }
+      #mapa-fila {
+        position: relative; display: flex; justify-content: center; gap: clamp(14px, 4vw, 56px);
+        width: min(1200px, 100%);
+      }
+      #mapa-fila .capitulo { margin: 0; flex: 1 1 0; max-width: 240px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      #mapa-fila img {
+        display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 10px;
+        border: 2px solid #2b3a48; background: #0b121a; transition: filter 0.8s, border-color 0.8s, box-shadow 0.8s;
+      }
+      #mapa-fila figcaption { font-size: clamp(11px, 1.4vw, 15px); line-height: 1.3; text-align: center; color: #75828e; }
+      #mapa-fila .numero { font-family: var(--mono); color: inherit; }
+      #mapa-fila .estado { display: block; font: 11px var(--mono); letter-spacing: 0.15em; text-transform: uppercase; }
+      /* Jugado: iluminado */
+      #mapa-fila .jugado img { border-color: var(--cielo); box-shadow: 0 0 26px rgb(188 217 234 / 0.35); }
+      #mapa-fila .jugado figcaption { color: #eef3f7; }
+      /* Lo que falta: oscuro */
+      #mapa-fila .falta img, #mapa-fila .siguiente img { filter: brightness(0.32) saturate(0.4); }
+      /* El siguiente: cuando llega la abejita, se aclara un poco y el borde late */
+      #mapa-fila .siguiente.llego img { filter: brightness(0.6) saturate(0.7); border-color: var(--sol); animation: latir-borde 1.2s infinite; }
+      #mapa-fila .siguiente.llego figcaption { color: var(--sol); }
+      @keyframes latir-borde { 50% { box-shadow: 0 0 26px rgb(255 215 106 / 0.55); } }
+      /* La línea de puntos, del centro de la primera imagen al de la última (detrás) */
+      #mapa-linea { position: absolute; z-index: -1; height: 0; border-top: 4px dotted rgb(255 215 106 / 0.8); translate: 0 -2px; }
+      /* La abejita: sobre el centro de una imagen; vuela por la línea */
+      #mapa-abeja { position: absolute; z-index: 2; width: 46px; height: 40px; translate: -50% -50%; pointer-events: none; }
+      #mapa-abeja svg {
+        display: block; width: 100%; height: 100%; color: var(--sol);
+        filter: drop-shadow(0 0 8px rgb(255 215 106 / 0.9)); animation: aletear 0.5s ease-in-out infinite alternate;
+      }
+      @keyframes aletear { to { transform: translateY(-5px) rotate(-4deg); } }
+      @media (prefers-reduced-motion: reduce) { #mapa-abeja svg { animation: none; } }
+      #mapa-seguir { width: auto; padding: 10px 34px; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; }
+      @keyframes latir { 50% { opacity: 0.45; } }
+      #continuara button { padding: 10px 26px; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; }
+      #mapa kbd, #continuara kbd { font: 12px var(--mono); }
+      #continuara {
+        position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        gap: 22px; background: rgb(0 0 0 / 0.82); animation: aparecer 1.2s;
+      }
+      #continuara p { margin: 0; font: 400 clamp(32px, 7vw, 64px) var(--mono); letter-spacing: 0.3em; color: var(--sol); }
+      /* «FIN» (después del capítulo 4): la imagen del final de fondo, el cartel
+         arriba y el botón abajo, para no tapar la escena */
+      #continuara.fin {
+        justify-content: space-between; padding: max(6vh, 24px) 16px max(7vh, 28px); box-sizing: border-box;
+        background:
+          linear-gradient(rgb(20 10 30 / 0.45), transparent 30%, transparent 72%, rgb(20 10 30 / 0.55)),
+          #2a1b3a url('/imagenes/final.webp') center / cover no-repeat;
+      }
+      #continuara.fin p { text-shadow: 0 0 24px rgb(255 215 106 / 0.6), 0 2px 10px rgb(0 0 0 / 0.75); }
+
+      /* Botón ☰ (solo en pantallas táctiles) */
+      #abrir-menu {
+        display: none; position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right));
+        width: 44px; height: 44px; padding: 0; border-radius: 8px; font-size: 22px; line-height: 1; color: #fff;
+        background: rgb(20 28 36 / 0.5); border: 1px solid rgb(255 255 255 / 0.4);
+      }
+      .tactil #abrir-menu { display: block; }
+      .menu-abierto #abrir-menu { display: none; }
+
+      /* Menú de Esc: como el del Nivel 11, con los colores de la ciudad.
+         Solo oscurece el fondo: desenfocarlo le costaría a la GPU en cada cuadro. */
+      #menu {
+        position: fixed; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
+        background: rgb(8 14 20 / 0.42); animation: aparecer 0.2s;
+      }
+      @keyframes aparecer { from { opacity: 0; } }
+      #menu-cuadro {
+        box-sizing: border-box; width: min(400px, calc(100vw - 32px)); max-height: calc(100% - 32px); overflow: auto;
+        padding: 22px 26px; background: var(--panel); border: 1px solid var(--cielo);
+        box-shadow: 0 12px 40px rgb(0 0 0 / 0.35); user-select: none;
+      }
+      #menu .marca {
+        margin: 0 0 14px; font: 400 13px var(--mono); letter-spacing: 0.32em; color: var(--cielo);
+        text-shadow: 0 0 10px rgb(188 217 234 / 0.35);
+      }
+      #menu button { display: flex; width: 100%; margin: 0 0 8px; box-sizing: border-box; }
+      #menu .principal { justify-content: center; padding: 12px 34px; font-size: 17px; letter-spacing: 0.08em; text-transform: uppercase; }
+      #menu .secundario { justify-content: space-between; align-items: center; gap: 1em; padding: 9px 16px; border-width: 1px !important; }
+      #menu .estado { font-family: var(--mono); }
+      #menu [aria-pressed='false'] .estado { opacity: 0.6; }
+      #menu kbd { margin-left: auto; padding: 0 5px; border: 1px solid currentColor; font: 12px var(--mono); opacity: 0.8; }
+
+      /* Botones dorados (todos los del juego: Empezar, Seguir, Volver a empezar y
+         los del menú): borde y texto dorados sobre un fondo oscuro semitransparente.
+         Al pasar el mouse (o con el foco del teclado), el fondo se llena de dorado
+         y el texto queda oscuro. */
+      #portada button, #mapa-seguir, #continuara button, #menu .principal, #menu .secundario {
+        color: var(--oro); background: rgb(20 12 2 / 0.6); border: 2px solid var(--oro); border-radius: 0;
+        transition: background-color 0.15s, color 0.15s, box-shadow 0.15s;
+      }
+      #portada button:hover, #mapa-seguir:hover, #continuara button:hover, #menu .principal:hover, #menu .secundario:hover,
+      #portada button:focus-visible, #mapa-seguir:focus-visible, #continuara button:focus-visible,
+      #menu .principal:focus-visible, #menu .secundario:focus-visible {
+        color: var(--oro-oscuro); background: var(--oro); box-shadow: 0 0 22px rgb(255 182 39 / 0.5); outline: none;
+      }
+      /* (lo de adentro, como las teclas, toma el color del botón) */
+      #portada button kbd, #mapa-seguir kbd, #continuara button kbd, #menu button .estado { color: inherit; }
+      .tactil #menu kbd { display: none; }
+      #menu h3 { margin: 16px 0 6px; font: 400 14px var(--mono); color: var(--cielo); }
+      #menu-modo { margin: 0 0 6px; font-size: 13px; color: #9fb0bf; }
+      #menu-controles { display: grid; grid-template-columns: auto 1fr; gap: 0.25em 1.4em; margin: 0; font-size: 14px; }
+      #menu-controles dt { color: #fff; font-family: var(--mono); }
+      #menu-controles dd { margin: 0; }
+    </style>
+  </head>
+  <body>
+    <!-- Dibujo de la abeja (indicador de tamaño y mapa): mira hacia la derecha y toma el color de currentColor -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <defs><clipPath id="cuerpo-abeja"><ellipse cx="19" cy="19" rx="11" ry="8" /></clipPath></defs>
+      <symbol id="dibujo-abeja" viewBox="0 0 34 30">
+        <!-- (dibujada con la cabeza a la izquierda y dada vuelta: mira a la derecha) -->
+        <g transform="matrix(-1 0 0 1 34 0)">
+          <ellipse cx="15" cy="8.5" rx="5.5" ry="7.5" fill="currentColor" opacity="0.45" transform="rotate(-25 15 8.5)" />
+          <ellipse cx="23" cy="8.5" rx="5.5" ry="7.5" fill="currentColor" opacity="0.45" transform="rotate(25 23 8.5)" />
+          <ellipse cx="19" cy="19" rx="11" ry="8" fill="currentColor" />
+          <g clip-path="url(#cuerpo-abeja)" fill="#101820"><rect x="15" y="10" width="3" height="18" /><rect x="21" y="10" width="3" height="18" /></g>
+          <circle cx="6.5" cy="17.5" r="5" fill="currentColor" />
+          <circle cx="5" cy="16.5" r="1.2" fill="#101820" />
+          <path d="M3.5 13 1.5 9M7 12.5l.5-4.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" fill="none" />
+          <path d="M30 19h3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+        </g>
+      </symbol>
+    </svg>
+
+    <!-- Portada y pantalla de carga (main.js): visible desde el principio, mientras carga -->
+    <section id="portada" aria-label="Guerra de Bichos">
+      <h1>GUERRA DE BICHOS</h1>
+      <div class="abajo">
+        <p>Una abejita contra una ciudad tomada por insectos gigantes.</p>
+        <p id="portada-cargando" role="status">CARGANDO…</p>
+        <button id="portada-empezar" type="button">Empezar <kbd>Enter</kbd></button>
+      </div>
+    </section>
+
+    <button id="abrir-menu" type="button" aria-label="Menú">☰</button>
+
+    <div id="tablero">
+      <div id="hojas" hidden>
+        <p class="marca">HOJAS</p>
+        <span id="hojas-cuenta" aria-label="Hojas"></span>
+        <span id="hojas-tiempo"></span>
+      </div>
+      <div id="polen" hidden>
+        <p class="marca">POLEN</p>
+        <span id="polen-cargas" aria-label="Cargas de polen"></span>
+        <span id="polen-canto"></span>
+      </div>
+      <!-- Tamaño de la abeja (main.js marca la actual y la bloqueada) -->
+      <div id="tamano" role="status" aria-label="Tamaño: gigante" hidden>
+        <p class="marca">TAMAÑO</p>
+        <span class="abeja grande" title="Gigante">
+          <svg viewBox="0 0 34 30" aria-hidden="true"><use href="#dibujo-abeja" /></svg>
+        </span>
+        <span class="abeja chica" title="Chiquita">
+          <svg viewBox="0 0 34 30" aria-hidden="true"><use href="#dibujo-abeja" /></svg>
+          <svg class="candado" viewBox="0 0 12 12" aria-hidden="true">
+            <rect x="1.5" y="5" width="9" height="6.5" rx="1" fill="currentColor" />
+            <path d="M3.5 5V3.6a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" stroke-width="1.4" />
+          </svg>
+        </span>
+      </div>
+      <div id="energia" role="meter" aria-label="Energía" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" hidden>
+        <p class="marca">ENERGÍA</p>
+        <div id="energia-fondo"><div id="energia-nivel"></div></div>
+      </div>
+    </div>
+    <div id="peligro"></div>
+    <div id="invisible"></div>
+    <p id="atras" hidden>MIRANDO ATRÁS</p>
+
+    <div id="colmena">
+      <div id="colmena-aviso" role="status" aria-live="polite">
+        <!-- Ícono de colmena: celdas hexagonales, en negro (currentColor) -->
+        <svg viewBox="0 0 30 30" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+            <path d="M8 3.5l4.5 2.6v5.2L8 13.9 3.5 11.3V6.1z" />
+            <path d="M17.5 3.5l4.5 2.6v5.2l-4.5 2.6-4.5-2.6V6.1z" fill="currentColor" fill-opacity="0.35" />
+            <path d="M12.75 11.8l4.5 2.6v5.2l-4.5 2.6-4.5-2.6v-5.2z" />
+            <path d="M22.25 11.8l4.5 2.6v5.2l-4.5 2.6-4.5-2.6v-5.2z" fill="currentColor" fill-opacity="0.35" />
+            <path d="M17.5 20.1l4.5 2.6v5.2l-4.5 2.6-4.5-2.6v-5.2z" />
+          </g>
+        </svg>
+        <div>
+          <p class="remitente">Colmena</p>
+          <p class="texto" id="colmena-texto"></p>
+        </div>
+      </div>
+      <p id="colmena-orden" hidden></p>
+    </div>
+
+    <!-- Logro (planilla.js): «¡Logro conseguido!», con el dibujo y el nombre -->
+    <div id="logro" role="status" aria-live="polite" hidden>
+      <span id="logro-icono"></span>
+      <div>
+        <p class="titulo">¡Logro conseguido!</p>
+        <p id="logro-nombre"></p>
+      </div>
+    </div>
+
+    <!-- Planilla de colección (planilla.js): todo lo que se puede conseguir, por capítulo -->
+    <section id="planilla" role="dialog" aria-label="Colección" hidden>
+      <div id="planilla-cuadro">
+        <p class="marca">COLECCIÓN</p>
+        <ol id="planilla-lista"></ol>
+        <p class="pie">Clic, <kbd>Enter</kbd> o <kbd>Tab</kbd> para seguir</p>
+      </div>
+    </section>
+
+    <!-- Viñetas (vinetas.js): cuadros de texto que se pasan de a uno -->
+    <section id="vinetas" role="dialog" aria-label="Viñetas" hidden>
+      <div id="vinetas-cuadro">
+        <p class="marca" id="vinetas-titulo"></p>
+        <p id="vinetas-texto" aria-live="polite"></p>
+        <p class="pie"><span id="vinetas-cuenta"></span> · Enter o clic: seguir · Esc: saltar</p>
+      </div>
+    </section>
+
+    <div id="fundido"></div>
+
+    <!-- Mapa de Era (final.js agrega las 4 imágenes y marca su estado) -->
+    <section id="mapa" aria-label="Mapa de Era" hidden>
+      <p class="marca">MAPA DE ERA</p>
+      <div id="mapa-fila">
+        <div id="mapa-linea"></div>
+        <div id="mapa-abeja" hidden><svg viewBox="0 0 34 30" aria-hidden="true"><use href="#dibujo-abeja" /></svg></div>
+      </div>
+      <button id="mapa-seguir" type="button">Seguir <kbd>Enter</kbd></button>
+    </section>
+
+    <section id="continuara" aria-label="Continuará" hidden>
+      <p>CONTINUARÁ</p>
+      <button id="continuara-otra-vez" type="button">Volver a empezar <kbd>Enter</kbd></button>
+    </section>
+
+    <section id="menu" role="dialog" aria-label="Menú" hidden>
+      <div id="menu-cuadro">
+        <p class="marca">GUERRA DE BICHOS · PAUSA</p>
+        <button id="menu-continuar" class="principal" type="button">Continuar</button>
+        <button id="menu-coleccion" class="secundario" type="button">
+          <span>Colección</span><kbd>Tab</kbd>
+        </button>
+        <button id="menu-noche" class="secundario" type="button" aria-pressed="false">
+          <span>Noche: <span class="estado">no</span></span><kbd>N</kbd>
+        </button>
+        <button id="menu-sonido" class="secundario" type="button" aria-pressed="true">
+          <span>Sonido: <span class="estado">sí</span></span><kbd>M</kbd>
+        </button>
+        <h3>// CONTROLES</h3>
+        <p id="menu-modo"></p>
+        <dl id="menu-controles"></dl>
+      </div>
+    </section>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
