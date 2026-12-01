@@ -4,6 +4,15 @@ Juego de acción y exploración en 3D, en primera persona, para navegador. Una a
 
 Hecho para la [GitHub Game Off 2026](https://itch.io/jam/game-off-2026), con el tema SHIFT.
 
+## El tema: SHIFT
+
+Guerra de Bichos es mi primer juego, hecho para la GitHub Game Off 2026, cuyo tema es SHIFT («cambio»). Lo interpreté de varias formas:
+
+- **Cambiar de tamaño con la tecla Shift:** es la mecánica central. Gigante, la abejita vuela rápido y enfrenta a los bichos; chiquita, se escabulle por caños, bancos y la entrada de la cúpula, pero gasta energía.
+- **Un mundo que cambió:** el exceso de oxígeno volvió gigantes a los insectos, y la ciudad de Primavera quedó con un cartel que solo dice «ERA».
+- **Del día a la noche:** el viaje empieza en una ciudad tranquila de día y termina en una noche infestada de bichos.
+- **Devolverle el cambio al mundo:** al liberar la Flor Recielo, el aire vuelve a ser normal, los bichos se van y la abejita se achica para siempre.
+
 ## Créditos
 
 - Juego: Sandra López.
